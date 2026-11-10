@@ -2,9 +2,13 @@
 CHESS SIMULATOR V1
 """""""""""""""""
 
-"""
-IMPORTS
-"""
+### Work on if moving a king will put it into check.
+### Castling mechanism
+### End game scenario
+### Draw
+###  
+
+
 import numpy as np
 from matplotlib import pyplot as plt
 
@@ -27,7 +31,7 @@ class chess_board():
                 rows.append(f"{counter}" + "|" + "|".join(formatted_row) +"|")
                 counter-=1
           rows.append(" +" + "----+" * 8)
-          rows.append("    A    B    C    D    E    F    G    H")
+          rows.append(("    ").join(["    A", "B", "C", "D", "E", "F", "G", "H"]))
           return "\n".join(rows) 
 
 
@@ -80,7 +84,7 @@ class chess_board():
     def pawn_moves(self, old_position, new_position, colour, is_legal=False):
            old_coordinate = self.dictionary()[old_position]                    #Legal moves should go through __set_item__ before being placed. Then we can do arithmetic on coordinates
            new_coordinate = self.dictionary()[new_position]
-           diff = tuple(map(lambda x, y: x - y, old_coordinate, new_coordinate)) #Rather than chess positions
+           diff = tuple(map(lambda x, y: x - y, old_coordinate, new_coordinate)) #map acts a function on an iterable, in this the lambda function on old_coordinate, new_coordinate
            print(f"Difference: {diff}")
            print(f"Colour: {colour}")
            if diff == (0,0):
@@ -165,11 +169,14 @@ class chess_board():
                         return is_legal
                  if (diff[0] == 0 and diff[1] != 0) or (diff[1] == 0 and diff[0] != 0):
                                              if self.board[new_coordinate] == "":               # So we don't go into occupied squares
-                                                 is_legal = True
+                                                if diff in [(0,-2), (0,3)]: 
+                                                    is_legal = True
+                                                else:
+                                                    is_legal = True
                                              elif self.board[new_coordinate] != "":
                                                  if colour == "w":   
                                                      if self.board[new_coordinate][0] != "w":
-                                                         is_legal = True
+                                                        is_legal = True
                                                  else:
                                                      if self.board[new_coordinate][0] != "b":
                                                          is_legal=True  
@@ -214,69 +221,122 @@ class chess_board():
                                 is_legal=True  
                      return is_legal
 
-    def check_other_pieces(self, differences, piece, colour):
-          diff_1, diff_2 = differences
+    def check_path_is_clear(self, square_to_move, place_to_move, is_knight=False):
 
+            if is_knight:
+                 return True                                                    # Knights are only piece can jump over other pieces.
+            
+            start = self.dictionary()[square_to_move]
+            end = self.dictionary()[place_to_move]
+            r1,c1 = start
+            print(f"Start: {r1,c1}")
+            r2,c2 = end
+            print(f"End: {r2,c2}")
+            dr = np.sign(r2-r1)
+            dc = np.sign(c2-c1)
+
+            r,c = r1 + dr, c1+dc
+
+            while (r,c) != (r2,c2):
+                  print(r,c)
+                  if self.board[r,c] == "":
+                      r+=dr
+                      c+=dc
+                  else:
+                       print("There is a piece in the way!")
+                       return False
+            print(f"Successful Move!")
+            return True
+            
 
     def pieces_dictionary(self):
           dictionary = {"P" : "Pawn", "R": "Rook", "N" : "Knight", "Q" : "Queen",
                         "K" : "King", "B" : "Bishop"}
           return dictionary
-      
+
+
+class game():
+    def __init__(self, Length=10, colour_to_start = "White", timer="60"):
+         self.board = chess_board()
+         self.Length = Length
+         self.colour_to_start = colour_to_start
+         self.timer = timer
+
+    def piece_selection(self, colour):
+         print(self.board)
+         square_to_move = input(f"{colour} to move. Select square piece ")
+         piece = self.board[square_to_move]
+         if piece == "":
+              print("Empty piece selected. Try again")
+              return False
+         if colour in ["White", "w", "white"]:
+            if piece[0] == "b":
+              print("Wrong colour selected")
+              return False
+         elif colour in ["Black", "b", "black"]:
+                   if piece[0] == "w":
+                       print("Wrong colour selected")
+                       return False
+
+         return [piece, square_to_move]
+
+    def where_to_move(self, piece, square_to_move):
+        print(f"{self.board.pieces_dictionary()[piece[1]]} selected at {square_to_move} ")
+        where_to_move = input("Where to move? ")
+
+        colour = piece[0]
+        args = [square_to_move, where_to_move, colour]
+        is_knight=False
+        
+        if piece[1] == "P":
+            legal = self.board.pawn_moves(*args)
+            print(f"Pawn {legal}")
+        elif piece[1] == "N":
+            legal = self.board.knight_moves(*args)
+            print(f"Knight {legal}")
+            is_knight = True                                                    # Knight can move over pieces. Therefore only is_legal must be checked
+        elif piece[1] == "B":
+            legal = self.board.bishop_moves(*args)
+            print(f"Bishop {legal}")
+        elif piece[1] == "R":
+            legal = self.board.rook_moves(*args)
+            print(f"Rook {legal}")
+        elif piece[1] == "Q":
+            legal = self.board.queen_moves(*args)
+            print(f"Queen {legal}")
+        elif piece[1] == "K":
+            legal = self.board.king_moves(*args)
+            print(f"King {legal}")
+                                            
+        if legal:
+            if self.board.check_path_is_clear(square_to_move, where_to_move, is_knight=is_knight):
+                self.board[where_to_move] = piece
+                self.board[square_to_move] = ""
+                return True
+            else:
+                print("Illegal move made. Please try again")
+
+        else:
+              print("Not a legal move. Please try again")
+
+
+    def start_game(self):
+        i = 0
+        colour = self.colour_to_start
+        while i < self.Length:
+            output_1 = self.piece_selection(colour)
+            if output_1 != False:   
+                    if self.where_to_move(*output_1):
+                          i+=1
+                          if i % 2:
+                                colour="black"
+                          else:
+                                colour="white"
+           
                        
 if __name__ == "__main__":
-        board = chess_board()
-        print(board)
-        i = 0
-        while i < 10:
-            if i % 2 == 0:
-                colour="w"
-                square_to_move = input("White to move. Select square piece ")
-                piece = board[square_to_move]
-                #print(piece[1])
-                #dict = board.dictionary()
-                #print(board.pieces_dictionary())
-                print(f"{board.pieces_dictionary()[piece[1]]} selected at {square_to_move} ")
-                where_to_move = input("Where to move? ") 
-            else:
-                colour="b"
-                square_to_move = input("Black to move. Select square piece ")
-                piece = board[square_to_move]
-                print(f"{board.pieces_dictionary()[piece[1]]} selected at {square_to_move} ")
-                where_to_move =  input(f"{board[square_to_move]} selected. Where to move? ") 
-
-        
-            #print(colour)
-            #print(piece)
-            if piece != "":
-                if piece[1] == "P":
-                    legal = board.pawn_moves(square_to_move, where_to_move, colour)
-                    print(f"Pawn {legal}")
-                elif piece[1] == "N":
-                    legal = board.knight_moves(square_to_move, where_to_move, colour)
-                    print(f"Knight {legal}")
-                elif piece[1] == "B":
-                    legal = board.bishop_moves(square_to_move, where_to_move, colour)
-                    print(f"Bishop {legal}")
-                elif piece[1] == "R":
-                    legal = board.rook_moves(square_to_move, where_to_move, colour)
-                    print(f"Rook {legal}")
-                elif piece[1] == "Q":
-                    legal = board.queen_moves(square_to_move, where_to_move, colour)
-                    print(f"Queen {legal}")
-                elif piece[1] == "K":
-                    legal = board.king_moves(square_to_move, where_to_move, colour)
-                    print(f"King {legal}")
-                                        
-                if legal:
-                    board[where_to_move] = piece
-                    board[square_to_move] = ""
-                    i+=1
-            else:
-                 print("Illegal move made. Please try again")
-            print(board)
-
-
+    Game = game(Length=100, colour_to_start="white")
+    Game.start_game()
 
 
 
